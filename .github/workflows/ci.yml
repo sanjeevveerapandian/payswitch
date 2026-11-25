@@ -2,6 +2,7 @@
 #
 #   verify  mvn verify: every unit and integration test (Testcontainers starts a real Postgres in
 #           the runner's Docker), plus the 5,000 payment chaos test (LoadChaosIT).
+#   ui      the React UI's tests (Vitest), type check and build.
 #   images  builds every Docker image the production stack uses. Nothing is pushed anywhere:
 #           this only proves the images still build.
 name: CI
@@ -50,6 +51,35 @@ jobs:
             **/target/surefire-reports/
             **/target/failsafe-reports/
           retention-days: 7
+
+  ui:
+    name: UI tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web/ui
+    steps:
+      - uses: actions/checkout@v5
+
+      # Node 24, the same as the web image's build stage. cache: npm keeps the downloaded packages,
+      # keyed on package-lock.json.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/ui/package-lock.json
+
+      - name: Install the exact locked packages
+        run: npm ci --no-audit --no-fund
+
+      # Vitest: the money formatting, the live-feed logic and the components (with a fake network).
+      - name: Run the UI tests
+        run: npm test
+
+      # Type-check (tsc) and build, as the web image does.
+      - name: Build the UI
+        run: npm run build
 
   images:
     name: Docker images build

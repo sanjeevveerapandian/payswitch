@@ -1,7 +1,8 @@
 # PaySwitch
 
 **A UPI-style payment switch simulator that never loses a paisa, even when banks time out, replies get lost
-and the switch itself crashes mid-payment.** Java 21, Spring Boot 3, PostgreSQL, Docker Compose.
+and the switch itself crashes mid-payment.** Java 21, Spring Boot 3, PostgreSQL, Docker Compose; a React +
+TypeScript dashboard on top.
 
 [![CI](https://github.com/sanjeevveerapandian/payswitch/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjeevveerapandian/payswitch/actions/workflows/ci.yml)
 
@@ -168,6 +169,8 @@ stateDiagram-v2
 | Integration | Each service against a **real PostgreSQL** | Testcontainers. Concurrency tests (parallel debits on one account, the same txnId at once), crash points, recon, settlement |
 | End to end | PSP, switch and three banks talking real HTTP in one JVM | `e2e-tests`: every scenario, chaos, crash and restart, reconciliation, settlement |
 | Chaos + auditor | 5,000 payments with chaos in every `mvn verify` (`LoadChaosIT`); 1,00,000 in the big runs | The load generator, then the **money auditor** reads every database directly |
+| UI | Money formatting (exact, with BigInt), the live-feed logic, and the components: pay form, scenarios, money alarm, payment details, admin visibility | Vitest + React Testing Library in `web/ui`, with a fake network and a fake event stream (`npm test`) |
+| Gateway | Headers, the public allow-list, admin password, size and rate limits, the live stream, the built UI | `scripts/smoke-gateway.sh` against the running stack |
 
 The auditor trusts no service API. It reads the four databases with SQL and checks:
 
@@ -248,7 +251,11 @@ docker compose up -d --build --wait
 The demo: make a payment and watch it move through its states live; run the five scenarios (happy path,
 insufficient funds, lost debit reply, unknown credit, switch crash); as admin, turn on chaos per bank, send
 1,000 random payments, run recon, close settlement, or reseed the demo balances. The TOTAL at the top must
-never change; if it ever does, it flashes red.
+never change; if it ever does, its card turns red with an alarm.
+
+Working on the UI itself: with the stack running, `cd web/ui && npm ci && npm run dev` serves it on
+http://localhost:5173 and reloads on every save (it forwards `/api` to the gateway on :8000). `npm test`
+runs its tests; Node 24 is needed only for this, not for running the demo.
 
 Ravi (Rs 5,000) pays Anu's shop (Rs 1,000) Rs 200 from the command line:
 
@@ -286,7 +293,7 @@ Stop with `docker compose down` (data kept) or `docker compose down -v` (balance
 | Two visitors' scenarios fight over the same chaos settings | One scenario at a time (others get "busy, try again in a few seconds"); each scenario takes back the chaos it set up |
 | Chaos left on spoils the demo | Every bank's chaos switches itself off 5 minutes after the last change |
 | The demo customers run out of money | A nightly reseed (and an admin button) moves money back between the six customers with ordinary payments. No money is added, so TOTAL does not change. |
-| Script injection, framing | Strict Content-Security-Policy (only our own scripts), `X-Frame-Options: DENY`, `nosniff`; the UI escapes all text |
+| Script injection, framing | Strict Content-Security-Policy (only our own scripts), `X-Frame-Options: DENY`, `nosniff`; React escapes all text it renders, and the built page has no inline script |
 | Ports left open | Postgres, Prometheus and the services publish no ports; the gateway listens on 127.0.0.1 behind the HTTPS proxy |
 
 ## Project structure
@@ -300,7 +307,8 @@ switch-service/    state machine, payment flow, resolver, recon, settlement, liv
 psp-service/       the payer's app backend: rupees -> paise, txnId, the demo's bulk load
 load-generator/    the 1 lakh payment load test and the money auditor
 e2e-tests/         the whole system in one JVM over real HTTP
-web/               nginx gateway config + the plain HTML/CSS/JS demo UI
+web/               nginx gateway config; the image builds the UI and serves it
+web/ui/            the demo UI: React 19 + TypeScript, built by Vite, tested with Vitest
 monitoring/        Prometheus config and alerts, Grafana provisioning and dashboard
 scripts/           smoke-gateway.sh, trace.sh
 Dockerfile         one production image definition for every Java service

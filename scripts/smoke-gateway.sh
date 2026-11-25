@@ -29,8 +29,13 @@ echo "Gateway smoke test against $base"
 if docker compose exec -T web nginx -t >/dev/null 2>&1; then ok "nginx -t: config is valid"; else bad "nginx -t: config is valid"; fi
 
 # 1. The UI itself, with its security headers.
-page=$(curl -fsS "$base/") && grep -q "<title>PaySwitch demo</title>" <<<"$page" && ok "UI page loads" || bad "UI page loads"
-curl -fsS -o /dev/null "$base/app.js" && ok "UI script loads" || bad "UI script loads"
+page=$(curl -fsS "$base/") && grep -q "<title>PaySwitch: payment switch simulator</title>" <<<"$page" && ok "UI page loads" || bad "UI page loads"
+# The React build names its script after its content (assets/index-<hash>.js): read the name from the page.
+script=$(sed -n 's/.*<script[^>]*src="\(\/assets\/[^"]*\.js\)".*/\1/p' <<<"$page" | head -1)
+[[ -n "$script" ]] && curl -fsS -o /dev/null "$base$script" && ok "UI script loads ($script)" || bad "UI script loads"
+assets=$(curl -fsS -D - -o /dev/null "$base$script" 2>/dev/null || true)
+grep -qi "^Cache-Control: .*immutable" <<<"$assets" && ok "UI script is cached for good (hashed name)" || bad "UI script is cached for good"
+grep -q "<script>" <<<"$page" && bad "no inline script in the page" || ok "no inline script in the page"
 headers=$(curl -fsS -D - -o /dev/null "$base/")
 for h in "Content-Security-Policy: default-src 'self'" "X-Frame-Options: DENY" "X-Content-Type-Options: nosniff"; do
     grep -qi "^$h" <<<"$headers" && ok "header $h" || bad "header $h"

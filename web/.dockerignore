@@ -1,0 +1,4 @@
+# The web image's build context is web/. Keep the locally installed packages and a local build out:
+# the image installs its own (npm ci) and builds its own (npm run build), on Linux.
+ui/node_modules
+ui/dist
