@@ -11,7 +11,7 @@ switch crashes halfway through a payment.
 
 **Live demo:** coming soon <!-- replace with the deployed URL -->
 
-![PaySwitch overview: total money, the pay form and live transactions](docs/images/overview.png)
+![PaySwitch demo: a payment moving live, its timeline, a lost credit reply ending DEEMED_APPROVED, and the total money unchanged](docs/images/demo.gif)
 
 ## What you can do in the demo
 
@@ -34,6 +34,10 @@ Ravi pays Anu's shop ₹200:
 5. Later the banks settle with each other, and only the net amount moves between them.
 
 ## Screenshots
+
+The overview: total money, the pay form and live transactions.
+
+![PaySwitch overview: total money, the pay form and live transactions](docs/images/overview.png)
 
 One payment's timeline, with how long after the start each step happened:
 
