@@ -1,0 +1,49 @@
+[project]
+name = "payswitch-copilot"
+version = "0.1.0"
+description = "An AI operations assistant that explains PaySwitch."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.165.2",
+    "google-genai>=3.7.0",
+    "httpx>=0.29.0",
+    "psycopg-pool>=3.3.3",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[tool.uv]
+# An application, not a library: nothing to build or publish, so no build backend.
+package = false
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
+]
+
+[tool.pytest.ini_options]
+# async def tests run on an event loop without a decorator on each one.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "live: calls the real Gemini API; skipped unless GEMINI_API_KEY is set",
+    "postgres: needs Docker (Testcontainers starts a real Postgres)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: real errors, I: import order, B: likely bugs, UP: modern syntax, S: security checks.
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101"]   # assert is how pytest checks things
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

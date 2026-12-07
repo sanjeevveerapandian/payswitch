@@ -124,6 +124,7 @@ load-generator/  the 1 lakh payment load test and the money auditor
 e2e-tests/       the whole system in one JVM over real HTTP
 web/             nginx gateway; web/ui/ is the React app
 monitoring/      Prometheus and Grafana config
+copilot/         an AI operations assistant (Python, FastAPI, an LLM gateway); work in progress
 ```
 
 ## More detail

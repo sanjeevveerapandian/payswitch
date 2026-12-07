@@ -31,6 +31,9 @@ services:
   grafana:
     ports:
       - "3000:3000"
+  copilot:
+    ports:
+      - "8090:8090"                      # http://localhost:8090/docs : the copilot's API, try it there
 # To work on the UI, run its dev server instead of rebuilding the web image:
 #   cd web/ui && npm ci && npm run dev      ->  http://localhost:5173 (reloads on every save)
 # It forwards /api and /grafana to the gateway on :8000, so the Docker stack must be running.

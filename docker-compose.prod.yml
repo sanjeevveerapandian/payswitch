@@ -89,6 +89,20 @@ services:
         limits:
           memory: 512m
 
+  copilot:
+    <<: *prod
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    environment:
+      COPILOT_DATABASE_URL: postgresql://payswitch:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/payswitch
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
   prometheus:
     <<: *prod
     # Keep a week of metrics, on a volume so a restart does not lose them.

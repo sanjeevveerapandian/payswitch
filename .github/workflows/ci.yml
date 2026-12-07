@@ -3,6 +3,7 @@
 #   verify  mvn verify: every unit and integration test (Testcontainers starts a real Postgres in
 #           the runner's Docker), plus the 5,000 payment chaos test (LoadChaosIT).
 #   ui      the React UI's tests (Vitest), type check and build.
+#   copilot the AI assistant's lint (ruff) and tests (pytest, fake LLM provider only).
 #   images  builds every Docker image the production stack uses. Nothing is pushed anywhere:
 #           this only proves the images still build.
 name: CI
@@ -80,6 +81,33 @@ jobs:
       # Type-check (tsc) and build, as the web image does.
       - name: Build the UI
         run: npm run build
+
+  copilot:
+    name: Copilot lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: copilot
+    steps:
+      - uses: actions/checkout@v5
+
+      # uv installs Python 3.12 and the exact locked dependencies; its cache is keyed on uv.lock.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: copilot/uv.lock
+
+      - name: Install the locked dependencies
+        run: uv sync --frozen
+
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
+      # No real LLM is ever called: the tests use a fake provider. The one live Gemini test is skipped
+      # because no GEMINI_API_KEY is set here. The Postgres tests use the runner's Docker (Testcontainers).
+      - name: Tests (pytest)
+        run: uv run pytest -q
 
   images:
     name: Docker images build

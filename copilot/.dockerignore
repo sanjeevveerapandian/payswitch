@@ -1,0 +1,7 @@
+# Only the app and its dependency files go into the image: never the local venv, caches, tests or secrets.
+.venv
+.env
+tests
+**/__pycache__
+.pytest_cache
+.ruff_cache

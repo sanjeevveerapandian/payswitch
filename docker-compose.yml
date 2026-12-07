@@ -160,6 +160,25 @@ services:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/actuator/health || exit 1"]
       <<: *health-timing
 
+  # ---- Copilot: the AI operations assistant (copilot/) ------------------------------------------
+  # Its own schema "copilot" in the database "payswitch" of the same Postgres; it never touches the
+  # switch or bank databases. Without GEMINI_API_KEY it starts with the FAKE provider (scripted answers),
+  # so the stack still starts for anyone. Put the key and COPILOT_LLM_PROVIDER=gemini in .env to use Gemini.
+  copilot:
+    build: ./copilot
+    image: payswitch/copilot
+    environment:
+      COPILOT_DATABASE_URL: postgresql://payswitch:${POSTGRES_PASSWORD:-payswitch}@postgres:5432/payswitch
+      COPILOT_LLM_PROVIDER: ${COPILOT_LLM_PROVIDER:-fake}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      COPILOT_LLM_MODEL: ${COPILOT_LLM_MODEL:-gemini-2.5-flash}
+      COPILOT_LLM_FALLBACK_MODEL: ${COPILOT_LLM_FALLBACK_MODEL:-gemini-2.5-flash-lite}
+      COPILOT_LLM_PRICES: ${COPILOT_LLM_PRICES:-{"gemini-2.5-flash":{"input_per_million":"0.30","output_per_million":"2.50"},"gemini-2.5-flash-lite":{"input_per_million":"0.10","output_per_million":"0.40"}}}
+      COPILOT_LLM_DAILY_BUDGET_USD: ${COPILOT_LLM_DAILY_BUDGET_USD:-1.00}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # ---- Phase 11: monitoring ------------------------------------------------------------------
   # Prometheus scrapes /actuator/prometheus on every service every 5 s and checks the alert rules.
   #   http://localhost:9090/alerts with the dev override
