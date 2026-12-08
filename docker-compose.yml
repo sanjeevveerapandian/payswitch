@@ -164,11 +164,41 @@ services:
   # Its own schema "copilot" in the database "payswitch" of the same Postgres; it never touches the
   # switch or bank databases. Without GEMINI_API_KEY it starts with the FAKE provider (scripted answers),
   # so the stack still starts for anyone. Put the key and COPILOT_LLM_PROVIDER=gemini in .env to use Gemini.
+  # Creates/updates copilot_ro, the copilot's READ-ONLY login (docker/postgres/copilot-readonly.sql).
+  # Runs once per "up", AFTER the switch and banks have created their tables (a first-start init script runs
+  # before any table exists, so it could not grant on them). Idempotent: fresh and existing volumes alike.
+  copilot-db-setup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: payswitch
+      PGPASSWORD: ${POSTGRES_PASSWORD:-payswitch}
+      COPILOT_RO_PASSWORD: ${COPILOT_RO_PASSWORD:-copilot_ro}
+    volumes:
+      - ./docker/postgres/copilot-readonly.sql:/setup/copilot-readonly.sql:ro
+    entrypoint: ["sh", "-c", "psql -q -v ON_ERROR_STOP=1 -v ro_password=\"$$COPILOT_RO_PASSWORD\" -d postgres -f /setup/copilot-readonly.sql && echo 'copilot_ro is set up'"]
+    restart: "no"
+    depends_on:
+      switch:
+        condition: service_healthy
+      bank-a:
+        condition: service_healthy
+      bank-b:
+        condition: service_healthy
+      bank-c:
+        condition: service_healthy
+
   copilot:
     build: ./copilot
     image: payswitch/copilot
     environment:
       COPILOT_DATABASE_URL: postgresql://payswitch:${POSTGRES_PASSWORD:-payswitch}@postgres:5432/payswitch
+      # The tools read PaySwitch as copilot_ro, and get the money summary from the switch's API.
+      COPILOT_RO_PASSWORD: ${COPILOT_RO_PASSWORD:-copilot_ro}
+      COPILOT_READONLY_DB_HOST: postgres
+      COPILOT_READONLY_DB_PORT: 5432
+      COPILOT_SWITCH_API_URL: http://switch:8083
+      COPILOT_DEBUG: ${COPILOT_DEBUG:-false}
       COPILOT_LLM_PROVIDER: ${COPILOT_LLM_PROVIDER:-fake}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       COPILOT_LLM_MODEL: ${COPILOT_LLM_MODEL:-gemini-2.5-flash}
@@ -178,6 +208,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      copilot-db-setup:
+        condition: service_completed_successfully
 
   # ---- Phase 11: monitoring ------------------------------------------------------------------
   # Prometheus scrapes /actuator/prometheus on every service every 5 s and checks the alert rules.

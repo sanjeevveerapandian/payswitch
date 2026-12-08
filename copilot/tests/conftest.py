@@ -34,6 +34,23 @@ class FakeTime:
         self.now += seconds
 
 
+@pytest.fixture(scope="session")
+def payswitch_db():
+    """ONE real PaySwitch Postgres for all tool tests (see tests/payswitch_db.py). Skipped without Docker."""
+    from tests import payswitch_db as pdb
+    try:
+        from testcontainers.community.postgres import PostgresContainer
+        container = (PostgresContainer("postgres:16-alpine", driver=None)
+                     .with_volume_mapping(str(pdb.SETUP_DIR), "/setup", "ro")
+                     .start())
+    except Exception as e:
+        pytest.skip(f"Docker is not available: {e}")
+    try:
+        yield pdb.build(container)
+    finally:
+        container.stop()
+
+
 @pytest.fixture
 def fake_time() -> FakeTime:
     return FakeTime()

@@ -111,6 +111,11 @@ scripts/smoke-gateway.sh
 To work on the UI with instant reload while the stack runs: `cd web/ui && npm ci && npm run dev`, then open
 http://localhost:5173.
 
+The AI copilot (`copilot/`, work in progress) reads PaySwitch through a read-only database login,
+`copilot_ro`. It is created by a one-shot `copilot-db-setup` service on every `docker compose up`, after the
+switch and banks are healthy, so it works the same on a fresh volume and on an existing one. To run it by hand:
+`docker compose run --rm copilot-db-setup`. Details and the security decisions: [copilot/README.md](copilot/README.md).
+
 ## Project layout
 
 ```

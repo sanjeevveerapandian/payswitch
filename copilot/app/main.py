@@ -9,19 +9,26 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 
 from app.api.routes import router
+from app.api.tools_routes import tools_router
 from app.config import Settings
 from app.db.calls import CallRecorder, PgCallRecorder
 from app.db.migrate import migrate
+from app.db.readonly import ReadOnlyDatabases
+from app.db.tool_calls import InMemoryToolCallRecorder, PgToolCallRecorder
 from app.llm.errors import BudgetExceededError, LLMUnavailableError, ProviderError, StructuredOutputError
 from app.llm.fake import FakeProvider
 from app.llm.gateway import LLMGateway
 from app.llm.provider import LLMProvider
 from app.llm.retry import RetryPolicy
+from app.tools.base import ToolContext
+from app.tools.payswitch import payswitch_tools
+from app.tools.registry import ToolRegistry
 
 # Log lines at INFO and above, with a timestamp. (Python's default only shows warnings.)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -45,8 +52,8 @@ def build_gateway(settings: Settings, provider: LLMProvider, recorder: CallRecor
 
 
 def create_app(settings: Settings | None = None, provider: LLMProvider | None = None,
-               recorder: CallRecorder | None = None) -> FastAPI:
-    """Tests pass their own provider and recorder; in production everything is built from the settings."""
+               recorder: CallRecorder | None = None, tools: ToolRegistry | None = None) -> FastAPI:
+    """Tests pass their own provider, recorder and tools; in production everything is built from the settings."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -63,14 +70,32 @@ def create_app(settings: Settings | None = None, provider: LLMProvider | None = 
         app.state.settings = cfg
         app.state.recorder = rec
         app.state.gateway = build_gateway(cfg, provider or build_provider(cfg), rec)
-        log.info("copilot ready: provider=%s model=%s fallback=%s", cfg.llm_provider, cfg.llm_model,
-                 cfg.llm_fallback_model)                   # never the key
+
+        # The read-only tools: only when the copilot_ro password is configured.
+        readonly, switch_api = None, None
+        app.state.tools = tools
+        if tools is None and cfg.readonly_db_password is not None:
+            readonly = ReadOnlyDatabases.for_server(cfg.readonly_db_host, cfg.readonly_db_port,
+                                                    cfg.readonly_db_user, cfg.readonly_db_password.get_secret_value())
+            switch_api = httpx.AsyncClient(base_url=cfg.switch_api_url, timeout=3.0)
+            app.state.tools = ToolRegistry(
+                payswitch_tools(), ToolContext(db=readonly, switch_api=switch_api),
+                PgToolCallRecorder(pool) if pool is not None else InMemoryToolCallRecorder(),
+                timeout_seconds=cfg.tool_timeout_seconds)
+        log.info("copilot ready: provider=%s model=%s fallback=%s tools=%s debug=%s", cfg.llm_provider,
+                 cfg.llm_model, cfg.llm_fallback_model,
+                 app.state.tools.names() if app.state.tools else "off (no COPILOT_RO_PASSWORD)", cfg.debug)
         yield
+        if switch_api is not None:
+            await switch_api.aclose()
+        if readonly is not None:
+            readonly.close()
         if pool is not None:
             pool.close()
 
     app = FastAPI(title="PaySwitch Copilot", version="0.1.0", lifespan=lifespan)
     app.include_router(router)
+    app.include_router(tools_router)
 
     # Errors become clear JSON answers instead of a bare 500 (like @RestControllerAdvice).
     @app.exception_handler(BudgetExceededError)

@@ -45,7 +45,7 @@ def test_migrations_run_once(pool):
     with pool.connection() as conn:
         assert migrate(conn) == []                 # already applied: nothing runs twice
         versions = [r[0] for r in conn.execute("SELECT version FROM copilot.schema_migrations")]
-    assert versions == ["001_llm_calls.sql"]
+    assert versions == ["001_llm_calls.sql", "002_tool_calls.sql"]
 
 
 async def test_every_call_is_recorded_with_tokens_cost_and_latency(pool):

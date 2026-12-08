@@ -45,7 +45,20 @@ class Settings(BaseSettings):
     # The existing PaySwitch Postgres; the copilot owns only the schema "copilot" in database "payswitch".
     database_url: str = "postgresql://payswitch:payswitch@localhost:5433/payswitch"
 
-    @field_validator("gemini_api_key", mode="before")
+    # ---- Read-only access to PaySwitch (the tools) ----
+    # The tools read the switch and bank databases as copilot_ro, a role that can only SELECT a few tables
+    # (docker/postgres/copilot-readonly.sql). Without its password the tools are simply not available.
+    readonly_db_host: str = "localhost"
+    readonly_db_port: int = 5433
+    readonly_db_user: str = "copilot_ro"
+    readonly_db_password: SecretStr | None = Field(default=None, validation_alias=AliasChoices("COPILOT_RO_PASSWORD"))
+    # The switch's HTTP API, for the money summary (so the copilot needs no access to customer balances).
+    switch_api_url: str = "http://localhost:8083"
+    tool_timeout_seconds: float = Field(default=5.0, gt=0)
+    # true = GET /v1/tools and POST /v1/tools/{name}/invoke exist (run a tool by hand, without the LLM).
+    debug: bool = False
+
+    @field_validator("gemini_api_key", "readonly_db_password", mode="before")
     @classmethod
     def empty_key_means_no_key(cls, value: object) -> object:
         """docker compose passes GEMINI_API_KEY="" when it is not set; treat that as "no key"."""

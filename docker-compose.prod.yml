@@ -98,10 +98,19 @@ services:
       - ALL
     environment:
       COPILOT_DATABASE_URL: postgresql://payswitch:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/payswitch
+      COPILOT_RO_PASSWORD: ${COPILOT_RO_PASSWORD:?Set COPILOT_RO_PASSWORD in .env}
+      COPILOT_DEBUG: "false"                 # never the debug endpoints on the public server
     deploy:
       resources:
         limits:
           memory: 256m
+
+  copilot-db-setup:                      # one-shot: NOT restart unless-stopped (it would run forever)
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      COPILOT_RO_PASSWORD: ${COPILOT_RO_PASSWORD:?Set COPILOT_RO_PASSWORD in .env}
+    security_opt:
+      - no-new-privileges:true
 
   prometheus:
     <<: *prod
